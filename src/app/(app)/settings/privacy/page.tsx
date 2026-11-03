@@ -49,7 +49,7 @@ export default async function PrivacyPage() {
         {ai.external ? (
           <ul className="mt-3 space-y-2 text-[14px] text-ink-2">
             <li>
-              • <strong className="font-semibold">{ai.label}</strong> (Anthropic) receives the specific records needed for a task: the records in one dossier when it summarizes or drafts a
+              • <strong className="font-semibold">{ai.label}</strong> ({ai.provider}) receives the specific records needed for a task: the records in one dossier when it summarizes or drafts a
               reply, or the few most relevant records (up to 10) when you ask a question. It never receives your whole mailbox, your tokens, or other clients&apos; records when a client
               workspace is selected.
             </li>

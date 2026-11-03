@@ -47,6 +47,8 @@ export interface AiEngine {
   label: string;
   /** True when content is sent to an external AI provider. */
   external: boolean;
+  /** Company that runs the external model (e.g. "Google", "Anthropic"); null for on-server engines. */
+  provider: string | null;
   enrich(input: EnrichInput): Promise<AiEnrichment>;
   answer(input: AnswerInput): Promise<Answer>;
   draftReply(input: DraftInput): Promise<Draft>;
@@ -78,6 +80,7 @@ export const localEngine: AiEngine = {
   id: "local-extractive",
   label: "Basic summaries (quotes from your messages)",
   external: false,
+  provider: null,
 
   async enrich({ priority, records }) {
     const anchor = pickAnchor(records);

@@ -85,6 +85,7 @@ export function anthropicEngine(apiKey: string, model: string): AiEngine {
     id: model,
     label,
     external: true,
+    provider: "Anthropic",
 
     async enrich({ priority, records, clients, now, tz, userName }: EnrichInput) {
       const out = await structured(EnrichmentSchema, [

@@ -75,10 +75,12 @@ export default function PrivacyPolicyPage() {
           <strong>Hosting</strong>: work runs on a private server, with traffic passing through Cloudflare for security and performance.
         </li>
         <li>
-          <strong>AI summaries (Anthropic)</strong>:{" "}
-          {features.ai
-            ? "when you ask for a summary, a draft or an answer, the specific items needed for that request (never your whole mailbox) are sent to Anthropic's Claude to generate it. Anthropic doesn't use this data to train its models."
-            : "currently turned off. If it's turned on in the future, only the specific items needed for a request would be sent to Anthropic's Claude, and this policy will be updated first."}
+          <strong>AI summaries ({env.geminiApiKey ? "Google Gemini" : "Anthropic"})</strong>:{" "}
+          {!features.ai
+            ? "currently turned off. If it's turned on in the future, only the specific items needed for a request would be sent to an AI provider, and this policy will be updated first."
+            : env.geminiApiKey
+              ? "when you ask for a summary, a draft or an answer, the specific items needed for that request (never your whole mailbox) are sent to Google's Gemini API to generate it. work uses Gemini's paid service, under which Google doesn't use this data to train or improve its models."
+              : "when you ask for a summary, a draft or an answer, the specific items needed for that request (never your whole mailbox) are sent to Anthropic's Claude to generate it. Anthropic doesn't use this data to train its models."}
         </li>
         <li>
           <strong>Search (Voyage AI)</strong>:{" "}

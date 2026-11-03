@@ -126,7 +126,7 @@ function SetupStatus() {
     { label: "Database (PostgreSQL + pgvector)", ok: features.database },
     { label: "Encryption & session secrets", ok: !missing.includes("ENCRYPTION_KEY") && !missing.includes("SESSION_SECRET") },
     { label: "Google OAuth client", ok: features.googleOAuth },
-    { label: "AI provider (Anthropic)", ok: features.ai },
+    { label: "AI provider (Gemini or Anthropic)", ok: features.ai },
     { label: "Embeddings provider (Voyage, optional)", ok: features.voyage },
   ];
   return (

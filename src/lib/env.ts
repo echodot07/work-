@@ -14,6 +14,9 @@ export const env = {
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
   anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? "",
   anthropicModel: process.env.FOLIO_AI_MODEL ?? "claude-opus-5-5",
+  /** When set, Gemini is used as the AI assistant (takes precedence over Anthropic). */
+  geminiApiKey: process.env.GEMINI_API_KEY ?? "",
+  geminiModel: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
   voyageApiKey: process.env.VOYAGE_API_KEY ?? "",
   cronSecret: process.env.CRON_SECRET ?? "",
   /** Comma-separated emails that may sign in without a code and manage access codes. */
@@ -49,7 +52,7 @@ export const features = {
     return !!(env.googleClientId && env.googleClientSecret);
   },
   get ai() {
-    return !!env.anthropicApiKey;
+    return !!(env.geminiApiKey || env.anthropicApiKey);
   },
   get voyage() {
     return !!env.voyageApiKey;

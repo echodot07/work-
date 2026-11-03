@@ -33,7 +33,7 @@ test.describe("demo workspace", () => {
     await expect(dialog.getByRole("region", { name: "Messages" })).toBeVisible();
     await expect(dialog.getByRole("region", { name: "Events" })).toContainText("Website launch · client call");
     await expect(dialog.getByRole("region", { name: "Tasks" })).toContainText("ACME-142");
-    await dialog.getByRole("button", { name: /How Folio ranked this/ }).click();
+    await dialog.getByRole("button", { name: /How work ranked this/ }).click();
     await expect(dialog.getByText(/Score 0\.\d+ from fixed rules/)).toBeVisible();
     await expect(page).toHaveURL(/\?d=m_/);
     await page.keyboard.press("Escape");

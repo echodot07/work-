@@ -10,7 +10,7 @@ test("signed-in workspace: empty state, sample import, persistence", async ({ pa
   await page.getByPlaceholder("you@example.com").fill(email);
   await page.getByPlaceholder("Your name").fill("Robin Tester");
   await page.getByRole("button", { name: "Sign in (dev only)" }).click();
-  await expect(page.getByRole("heading", { name: "Get started with Folio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get started with work" })).toBeVisible();
   await expect(page.getByText("0 of 3 done")).toBeVisible();
   await expect(page.getByText("Demo mode.")).toHaveCount(0);
 

@@ -33,7 +33,7 @@ export default async function BriefingPage() {
                   <div>
                     <ClientTag client={clientById.get(p.clientId ?? "")} className="text-[12px]" />
                     <h3 className="mt-0.5 font-display text-[18px] font-bold leading-snug">{p.title}</h3>
-                    <p className="mt-1 text-[15px] leading-relaxed text-ink-2">{p.enrichment?.summary ?? p.why}</p>
+                    <p className="mt-1 line-clamp-2 text-[15px] leading-relaxed text-ink-2" title={p.enrichment?.summary ?? p.why}>{p.enrichment?.summary ?? p.why}</p>
                     <OpenDossierButton id={p.id} className={buttonClass("outline", "sm", "mt-3")}>
                       Open dossier
                     </OpenDossierButton>

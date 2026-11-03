@@ -2,14 +2,24 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { Check, Clock3, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
+import { Check, ChevronRight, Clock3, RotateCcw, ShieldAlert } from "lucide-react";
 import type { Client, Priority } from "@/lib/domain/types";
 import { setPriorityStateAction } from "@/app/actions";
-import { ClientTag, cx, SampleBadge, SourceChip } from "@/components/ui";
+import { ClientTag, cx, PROVIDER_META, SampleBadge } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { openDossier } from "@/components/dossier/open";
 
-export function PriorityCard({ p, client, compact }: { p: Priority; client: Client | undefined; compact?: boolean }) {
+/** First sentence only: the full reasoning lives in the dossier. */
+function firstSentence(text: string) {
+  const m = text.match(/^.+?[.!?](?=\s|$)/);
+  return (m ? m[0] : text).trim();
+}
+
+/**
+ * One scannable row: title and due time on the first line, client and sources on the second,
+ * and a one-sentence reason. Click anywhere to open the full dossier. Render inside <PriorityList>.
+ */
+export function PriorityCard({ p, client }: { p: Priority; client: Client | undefined; compact?: boolean }) {
   const [pending, start] = useTransition();
   const router = useRouter();
   const toast = useToast();
@@ -21,82 +31,89 @@ export function PriorityCard({ p, client, compact }: { p: Priority; client: Clie
       toast(next === "handled" ? `Marked handled: ${p.title}` : `Reopened: ${p.title}`);
       router.refresh();
     });
+  const active = p.group === "now" || p.group === "later";
 
   return (
-    <article
-      className={cx(
-        "group relative rounded-2xl border border-line bg-surface p-5 shadow-card transition hover:border-line-strong sm:p-6",
-        pending && "opacity-60",
-        p.group === "handled" && "bg-surface/70",
-      )}
+    <li
+      className={cx("group relative flex gap-3 px-4 py-3.5 transition hover:bg-surface-2/70 sm:px-5", pending && "opacity-60")}
       data-testid="priority-card"
       data-group={p.group}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
-        <ClientTag client={client} />
-        {p.dueLabel && p.group !== "handled" && (
-          <span className={cx("inline-flex items-center gap-1", p.group === "now" ? "font-medium text-now" : "text-muted")}>
-            <Clock3 aria-hidden className="size-3.5" />
-            {p.dueLabel}
-          </span>
-        )}
-        {p.effortMinutes != null && p.group !== "handled" && p.group !== "quiet" && <span className="text-muted" title="Estimated time to deal with this">~{p.effortMinutes} min of work</span>}
-        {p.suspicious && (
-          <span className="inline-flex items-center gap-1 font-medium text-danger">
-            <ShieldAlert aria-hidden className="size-3.5" /> Caution
-          </span>
-        )}
-        {p.isSample && <SampleBadge />}
-      </div>
-
-      <h3 className={cx("mt-2 font-display font-bold leading-snug tracking-tight", compact ? "text-[16px]" : "text-[18px]")}>
-        <button onClick={() => openDossier(p.id)} className="text-left after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent" aria-label={`Open dossier: ${p.title}`}>
-          {p.title}
-        </button>
-      </h3>
-      {!compact && <p className="mt-1 line-clamp-2 text-[14px] text-muted">{p.description}</p>}
-
-      {p.group !== "handled" && p.group !== "quiet" && (
-        <div className="mt-4 rounded-xl bg-surface-2 px-4 py-3 text-[14px] leading-relaxed">
-          <span className="mr-1.5 inline-flex items-center gap-1 font-semibold text-accent-text">
-            <Sparkles aria-hidden className="size-3.5" />
-            Why it matters
-          </span>
-          <span className="text-ink-2">{p.why}</span>
-        </div>
-      )}
-      {p.group === "quiet" && <p className="mt-2 text-[13px] text-muted">{p.why}</p>}
-
-      <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {p.providers.map((pr) => (
-            <SourceChip key={pr} provider={pr} compact />
-          ))}
-        </div>
-        <span className="text-[12px] text-muted">
-          {p.recordIds.length} linked item{p.recordIds.length === 1 ? "" : "s"}
-        </span>
-        <div className="ml-auto flex gap-1.5">
-          {p.group !== "quiet" && (
+      <span
+        aria-hidden
+        className={cx("mt-1.5 size-2 shrink-0 rounded-full", p.suspicious ? "bg-danger" : p.group === "now" ? "bg-now" : p.group === "later" ? "bg-later" : "bg-line-strong")}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start gap-3">
+          <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-ink">
             <button
-              onClick={toggle}
-              disabled={pending}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-ink-2 hover:bg-surface-2 hover:text-ink"
+              onClick={() => openDossier(p.id)}
+              className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent"
+              aria-label={`Open dossier: ${p.title}`}
             >
-              {p.group === "handled" ? (
-                <>
-                  <RotateCcw aria-hidden className="size-3.5" /> Reopen
-                </>
-              ) : (
-                <>
-                  <Check aria-hidden className="size-3.5" /> Mark handled
-                </>
-              )}
-              <span className="sr-only">: {p.title}</span>
+              {p.title}
             </button>
+          </h3>
+          {p.dueLabel && active && (
+            <span
+              className={cx(
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium tabular-nums",
+                p.group === "now" ? "bg-now-soft text-now" : "bg-surface-2 text-muted",
+              )}
+            >
+              <Clock3 aria-hidden className="size-3" />
+              {p.dueLabel}
+            </span>
           )}
         </div>
+
+        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted">
+          <ClientTag client={client} className="text-[13px]" />
+          <span className="inline-flex items-center gap-1" title={p.providers.map((pr) => PROVIDER_META[pr].label).join(", ")}>
+            {p.providers.map((pr) => {
+              const Icon = PROVIDER_META[pr].icon;
+              return <Icon key={pr} aria-hidden className="size-3.5" />;
+            })}
+            <span className="sr-only">{p.providers.map((pr) => PROVIDER_META[pr].label).join(", ")}</span>
+            {p.recordIds.length > 1 && <span>{p.recordIds.length} items</span>}
+          </span>
+          {p.effortMinutes != null && active && <span title="Estimated time to deal with this">~{p.effortMinutes} min</span>}
+          {p.suspicious && (
+            <span className="inline-flex items-center gap-1 font-medium text-danger">
+              <ShieldAlert aria-hidden className="size-3.5" /> Caution
+            </span>
+          )}
+          {p.isSample && <SampleBadge />}
+        </div>
+
+        {p.group !== "handled" && (
+          <p className="mt-1.5 line-clamp-1 text-[13.5px] text-ink-2" title={p.why}>
+            <span className="sr-only">Why it matters: </span>
+            {firstSentence(p.why)}
+          </p>
+        )}
       </div>
-    </article>
+
+      <div className="relative z-10 flex shrink-0 items-center gap-1 self-center">
+        {p.group !== "quiet" && (
+          <button
+            onClick={toggle}
+            disabled={pending}
+            title={p.group === "handled" ? "Reopen" : "Mark handled"}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent px-2 text-[13px] font-medium text-muted hover:border-line hover:bg-surface hover:text-ink sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+          >
+            {p.group === "handled" ? <RotateCcw aria-hidden className="size-4" /> : <Check aria-hidden className="size-4" />}
+            <span className="hidden md:inline">{p.group === "handled" ? "Reopen" : "Done"}</span>
+            <span className="sr-only">{p.group === "handled" ? "Reopen" : "Mark handled"}: {p.title}</span>
+          </button>
+        )}
+        <ChevronRight aria-hidden className="size-4 text-line-strong group-hover:text-muted" />
+      </div>
+    </li>
   );
+}
+
+/** Groups rows into one bordered list instead of a stack of separate cards. */
+export function PriorityList({ children }: { children: React.ReactNode }) {
+  return <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">{children}</ul>;
 }

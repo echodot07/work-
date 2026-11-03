@@ -8,8 +8,8 @@ import { GETTING_STARTED_COOKIE } from "@/lib/auth/session";
 import { GettingStarted } from "@/components/getting-started";
 import { loadBoard } from "@/lib/services/workspace";
 import { formatTime, isSameZonedDay, startOfZonedDay } from "@/lib/time";
-import { PriorityCard } from "@/components/priority-card";
-import { buttonClass, Card, ClientTag, EmptyState } from "@/components/ui";
+import { PriorityCard, PriorityList } from "@/components/priority-card";
+import { buttonClass, Card, ClientTag, cx, EmptyState } from "@/components/ui";
 import { ImportSampleButton } from "@/components/import-sample-button";
 
 export const metadata: Metadata = { title: "Attention" };
@@ -98,8 +98,8 @@ export default async function AttentionPage() {
         )
       ) : (
         <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="min-w-0 space-y-10">
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="min-w-0 space-y-8">
+            <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <Stat icon={Target} label="Need you now" value={board.now.length} tone="now" />
               <Stat icon={Inbox} label="Waiting on your reply" value={waiting} />
               <Stat icon={CalendarDays} label="On your calendar today" value={events.length} />
@@ -108,7 +108,11 @@ export default async function AttentionPage() {
 
             <Section id="now" title="Now" hint="Due soon, and yours to act on." count={board.now.length}>
               {board.now.length ? (
-                board.now.map((p) => <PriorityCard key={p.id} p={p} client={clientById.get(p.clientId ?? "")} />)
+                <PriorityList>
+                  {board.now.map((p) => (
+                    <PriorityCard key={p.id} p={p} client={clientById.get(p.clientId ?? "")} />
+                  ))}
+                </PriorityList>
               ) : (
                 <p className="rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-muted">Nothing urgent.</p>
               )}
@@ -116,22 +120,30 @@ export default async function AttentionPage() {
 
             <Section id="later" title="Later today" hint="Worth doing, not urgent." count={board.later.length}>
               {board.later.length ? (
-                board.later.map((p) => <PriorityCard key={p.id} p={p} client={clientById.get(p.clientId ?? "")} compact />)
+                <PriorityList>
+                  {board.later.map((p) => (
+                    <PriorityCard key={p.id} p={p} client={clientById.get(p.clientId ?? "")} />
+                  ))}
+                </PriorityList>
               ) : (
                 <p className="rounded-xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-muted">Nothing queued for later.</p>
               )}
             </Section>
 
             <Collapsible id="handled" title="Handled" icon={CheckCircle2} count={board.handled.length} hint="Reopens automatically if something new arrives.">
-              {board.handled.map((p) => (
-                <PriorityCard key={p.id} p={p} client={clientById.get(p.clientId ?? "")} compact />
-              ))}
+              <PriorityList>
+                {board.handled.map((p) => (
+                  <PriorityCard key={p.id} p={p} client={clientById.get(p.clientId ?? "")} />
+                ))}
+              </PriorityList>
             </Collapsible>
 
             <Collapsible id="quiet" title="Filtered out" icon={Filter} count={board.quiet.length} hint="Newsletters, notifications and receipts. Kept for search, hidden from your day.">
-              {board.quiet.map((p) => (
-                <PriorityCard key={p.id} p={p} client={clientById.get(p.clientId ?? "")} compact />
-              ))}
+              <PriorityList>
+                {board.quiet.map((p) => (
+                  <PriorityCard key={p.id} p={p} client={clientById.get(p.clientId ?? "")} />
+                ))}
+              </PriorityList>
             </Collapsible>
           </div>
 
@@ -181,12 +193,12 @@ export default async function AttentionPage() {
 
 function Stat({ icon: Icon, label, value, tone }: { icon: typeof Target; label: string; value: number; tone?: "now" }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
-      <dt className="flex items-center gap-1.5 text-[12px] text-muted">
-        <Icon aria-hidden className={tone === "now" ? "size-3.5 text-now" : "size-3.5"} />
+    <div className="flex items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5">
+      <dd className={cx("font-display text-[22px] font-extrabold tabular-nums", tone === "now" && value > 0 && "text-now")}>{value}</dd>
+      <dt className="flex items-center gap-1.5 text-[13px] leading-tight text-muted">
+        <Icon aria-hidden className="size-3.5 shrink-0" />
         {label}
       </dt>
-      <dd className="mt-1 font-display text-[26px] font-extrabold tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -194,14 +206,14 @@ function Stat({ icon: Icon, label, value, tone }: { icon: typeof Target; label: 
 function Section({ id, title, hint, count, children }: { id: string; title: string; hint: string; count: number; children: React.ReactNode }) {
   return (
     <section aria-labelledby={`${id}-h`}>
-      <div className="mb-3 flex items-baseline gap-2">
-        <h2 id={`${id}-h`} className="font-display text-[19px] font-extrabold tracking-tight">
+      <div className="mb-2.5 flex items-baseline gap-2">
+        <h2 id={`${id}-h`} className="font-display text-[18px] font-extrabold tracking-tight">
           {title}
         </h2>
-        <span className="text-[13px] font-semibold text-muted">{count}</span>
-        <span className="hidden text-[13px] text-muted sm:inline">· {hint}</span>
+        <span className="rounded-full bg-surface-2 px-2 text-[12px] font-semibold tabular-nums text-muted">{count}</span>
+        <span className="text-[13px] text-muted">{hint}</span>
       </div>
-      <div className="space-y-3">{children}</div>
+      {children}
     </section>
   );
 }
@@ -217,7 +229,7 @@ function Collapsible({ id, title, icon: Icon, count, hint, children }: { id: str
         <span className="ml-auto text-[13px] font-medium text-accent-text group-open:hidden">Show</span>
         <span className="ml-auto hidden text-[13px] font-medium text-accent-text group-open:inline">Hide</span>
       </summary>
-      <div className="space-y-3 px-1 pb-1 pt-2">{count ? children : <p className="px-4 pb-4 text-sm text-muted">Nothing here.</p>}</div>
+      <div className="px-1 pb-1 pt-1">{count ? children : <p className="px-4 pb-4 text-sm text-muted">Nothing here.</p>}</div>
     </details>
   );
 }

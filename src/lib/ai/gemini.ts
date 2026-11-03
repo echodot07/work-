@@ -67,12 +67,19 @@ export function geminiEngine(apiKey: string, model: string): AiEngine {
   const label = model.replace(/^gemini-/i, "Gemini ").replace(/-/g, " ").replace(/\b(pro|flash|lite)\b/g, (m) => m[0].toUpperCase() + m.slice(1));
 
   async function generate(contents: Content[], generationConfig: Record<string, unknown> = {}): Promise<string> {
-    const res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, generationConfig }),
-      signal: AbortSignal.timeout(90_000),
-    });
+    const body = JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, generationConfig });
+    let res: Response;
+    // Retry briefly when Google reports overload (503) or rate limiting (429).
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+        body,
+        signal: AbortSignal.timeout(90_000),
+      });
+      if ((res.status !== 503 && res.status !== 429) || attempt >= 2) break;
+      await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+    }
     const data = (await res.json().catch(() => ({}))) as {
       error?: { message?: string };
       promptFeedback?: { blockReason?: string };

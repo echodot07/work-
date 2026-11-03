@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CheckCircle2, CircleAlert, Clock, Eye, Lock, PenLine, PlugZap } from "lucide-react";
+import { CheckCircle2, CircleAlert, Clock, Eye, Lock, PenLine, PlugZap, Plus } from "lucide-react";
 
 import { isAdmin, requireCtx } from "@/lib/context";
 import { features, missingLiveConfig } from "@/lib/env";
@@ -55,27 +55,29 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           </details>
         </Card>
       ) : (
-        !googleConnected && (
-          <Card className="mb-6 flex flex-wrap items-center gap-4 p-5">
-            <PlugZap aria-hidden className="size-6 text-accent-text" />
-            <div className="min-w-0 flex-1">
-              <h2 className="font-display text-[16px] font-bold">Start with Google</h2>
-              <p className="text-[14px] text-muted">Connect Gmail and Google Calendar in one step. work can only read them until you say otherwise.</p>
-            </div>
-            {googleReady ? (
-              <a href="/api/auth/google/start?intent=connect&providers=gmail,google_calendar" className={buttonClass("primary")}>
-                Connect Gmail & Calendar
-              </a>
-            ) : (
-              <span className="max-w-xs text-[13px] text-later">{notReadyNote}</span>
-            )}
-          </Card>
-        )
+        <Card className="mb-6 flex flex-wrap items-center gap-4 p-5">
+          <PlugZap aria-hidden className="size-6 text-accent-text" />
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-[16px] font-bold">{googleConnected ? "Add another Google account" : "Start with Google"}</h2>
+            <p className="text-[14px] text-muted">
+              {googleConnected
+                ? "Connect Gmail and Calendar for another account, such as a work or client address. Google will ask which account to use."
+                : "Connect Gmail and Google Calendar in one step. work can only read them until you say otherwise."}
+            </p>
+          </div>
+          {googleReady ? (
+            <a href="/api/auth/google/start?intent=connect&providers=gmail,google_calendar" className={buttonClass(googleConnected ? "soft" : "primary")}>
+              {googleConnected ? "Add Google account" : "Connect Gmail & Calendar"}
+            </a>
+          ) : (
+            <span className="max-w-xs text-[13px] text-later">{notReadyNote}</span>
+          )}
+        </Card>
       )}
 
       <div className="grid gap-4">
         {available.map((info) => (
-          <ConnectorCard key={info.provider} info={info} conn={connections.find((c) => c.provider === info.provider)} mode={ctx.mode} googleReady={googleReady} tz={ctx.tz} notReadyNote={notReadyNote} />
+          <ConnectorCard key={info.provider} info={info} conns={connections.filter((c) => c.provider === info.provider)} mode={ctx.mode} googleReady={googleReady} tz={ctx.tz} notReadyNote={notReadyNote} />
         ))}
       </div>
 
@@ -143,19 +145,21 @@ function SetupStatus() {
   );
 }
 
-function ConnectorCard({ info, conn, mode, googleReady, tz, notReadyNote }: { info: ConnectorInfo; conn?: Connection; mode: "demo" | "live"; googleReady: boolean; tz: string; notReadyNote: string }) {
+function connStatus(conn: Connection) {
+  return conn.status === "needs_reauth"
+    ? { label: "Reconnect needed", tone: "danger" as const }
+    : conn.status === "error"
+      ? { label: "Sync error", tone: "danger" as const }
+      : conn.status === "syncing"
+        ? { label: "Syncing", tone: "accent" as const }
+        : { label: "Connected", tone: "ok" as const };
+}
+
+function ConnectorCard({ info, conns, mode, googleReady, tz, notReadyNote }: { info: ConnectorInfo; conns: Connection[]; mode: "demo" | "live"; googleReady: boolean; tz: string; notReadyNote: string }) {
   const Icon = PROVIDER_META[info.provider].icon;
   const planned = info.availability === "planned";
-  const status = !conn
-    ? { label: planned ? "Planned" : "Not connected", tone: "neutral" as const }
-    : conn.status === "needs_reauth"
-      ? { label: "Reconnect needed", tone: "danger" as const }
-      : conn.status === "error"
-        ? { label: "Sync error", tone: "danger" as const }
-        : conn.status === "syncing"
-          ? { label: "Syncing", tone: "accent" as const }
-          : { label: "Connected", tone: "ok" as const };
   const canConnect = mode === "live" && googleReady && info.auth === "google" && !planned;
+  const verb = info.provider === "gmail" ? "sending" : "editing";
 
   return (
     <Card className="p-5 sm:p-6">
@@ -166,23 +170,54 @@ function ConnectorCard({ info, conn, mode, googleReady, tz, notReadyNote }: { in
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-[17px] font-bold">{info.name}</h2>
-            <Badge tone={status.tone}>{status.label}</Badge>
-            {conn?.sendEnabled && (
-              <Badge tone="accent">
-                <PenLine aria-hidden className="size-3" /> {info.provider === "gmail" ? "Sending on" : "Editing on"}
-              </Badge>
-            )}
+            {!conns.length && <Badge tone="neutral">{planned ? "Planned" : "Not connected"}</Badge>}
+            {conns.length > 1 && <Badge tone="neutral">{conns.length} accounts</Badge>}
           </div>
           <p className="mt-0.5 text-[14px] text-muted">{info.description}</p>
-          {conn && (
-            <p className="mt-1 text-[13px] text-ink-2">
-              {conn.accountLabel}
-              {conn.lastSyncedAt && <> · last synced {formatDateTime(conn.lastSyncedAt, tz)}</>}
-            </p>
-          )}
-          {conn?.lastError && <p className="mt-1 text-[13px] text-danger">{conn.lastError}</p>}
         </div>
       </div>
+
+      {conns.length > 0 && (
+        <ul className="mt-4 divide-y divide-line rounded-xl border border-line">
+          {conns.map((conn) => {
+            const status = connStatus(conn);
+            return (
+              <li key={conn.id} className="p-3 sm:p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[14px] font-semibold text-ink">{conn.accountLabel}</span>
+                  <Badge tone={status.tone}>{status.label}</Badge>
+                  {conn.sendEnabled && (
+                    <Badge tone="accent">
+                      <PenLine aria-hidden className="size-3" /> {info.provider === "gmail" ? "Sending on" : "Editing on"}
+                    </Badge>
+                  )}
+                  {conn.lastSyncedAt && <span className="text-[13px] text-muted">last synced {formatDateTime(conn.lastSyncedAt, tz)}</span>}
+                </div>
+                {conn.lastError && <p className="mt-1 text-[13px] text-danger">{conn.lastError}</p>}
+                {mode === "live" && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {conn.status === "needs_reauth" ? (
+                      <a href={`/api/auth/google/start?intent=connect&providers=${info.provider}&account=${encodeURIComponent(conn.accountLabel)}`} className={buttonClass("primary", "sm")}>
+                        Reconnect
+                      </a>
+                    ) : (
+                      !conn.sendEnabled && (
+                        <a
+                          href={`/api/auth/google/start?intent=enable_write&provider=${info.provider}&account=${encodeURIComponent(conn.accountLabel)}`}
+                          className={buttonClass("soft", "sm")}
+                        >
+                          <PenLine className="size-3.5" /> Allow {info.provider === "gmail" ? "sending approved replies" : "creating approved events"}
+                        </a>
+                      )
+                    )}
+                    <ConnectionControls id={conn.id} sendEnabled={conn.sendEnabled} name={info.name} account={conn.accountLabel} verb={verb} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       <dl className="mt-4 grid gap-3 text-[13px] sm:grid-cols-2">
         <div className="rounded-xl bg-surface-2 p-3">
@@ -211,27 +246,12 @@ function ConnectorCard({ info, conn, mode, googleReady, tz, notReadyNote }: { in
           </span>
         ) : mode === "demo" ? (
           <span className="text-[13px] text-muted">Connecting is turned off in the demo.</span>
-        ) : !conn ? (
-          canConnect ? (
-            <a href={`/api/auth/google/start?intent=connect&providers=${info.provider}`} className={buttonClass("primary", "sm")}>
-              Connect
-            </a>
-          ) : (
-            <span className="text-[13px] text-later">{notReadyNote}</span>
-          )
-        ) : conn.status === "needs_reauth" ? (
-          <a href={`/api/auth/google/start?intent=connect&providers=${info.provider}`} className={buttonClass("primary", "sm")}>
-            Reconnect
+        ) : canConnect ? (
+          <a href={`/api/auth/google/start?intent=connect&providers=${info.provider}`} className={buttonClass(conns.length ? "soft" : "primary", "sm")}>
+            <Plus className="size-3.5" /> {conns.length ? "Connect another account" : "Connect"}
           </a>
         ) : (
-          <>
-            {!conn.sendEnabled && (
-              <a href={`/api/auth/google/start?intent=enable_write&provider=${info.provider}`} className={buttonClass("soft", "sm")}>
-                <PenLine className="size-3.5" /> Allow {info.provider === "gmail" ? "sending approved replies" : "creating approved events"}
-              </a>
-            )}
-            <ConnectionControls id={conn.id} sendEnabled={conn.sendEnabled} name={info.name} />
-          </>
+          <span className="text-[13px] text-later">{notReadyNote}</span>
         )}
         <Link href="/settings/privacy" className="ml-auto text-[13px] font-medium text-accent-text hover:underline">
           What&apos;s stored

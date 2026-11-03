@@ -15,7 +15,7 @@ export const OAUTH_STATE_COOKIE = "folio_oauth";
 export type OAuthIntent =
   | { kind: "signin"; accessCode?: string }
   | { kind: "connect"; providers: ("gmail" | "google_calendar")[] }
-  | { kind: "enable_write"; provider: "gmail" | "google_calendar" };
+  | { kind: "enable_write"; provider: "gmail" | "google_calendar"; accountEmail?: string };
 
 export interface GoogleTokens {
   access_token: string;
@@ -48,7 +48,7 @@ export function readOAuthState(cookie: string | undefined, nonce: string | null)
   return { verifier: data.verifier, intent: data.intent };
 }
 
-export function authorizationUrl(opts: { scopes: string[]; state: string; challenge: string; loginHint?: string; offline: boolean }) {
+export function authorizationUrl(opts: { scopes: string[]; state: string; challenge: string; loginHint?: string; offline: boolean; chooseAccount?: boolean }) {
   const p = new URLSearchParams({
     client_id: env.googleClientId,
     redirect_uri: redirectUri(),
@@ -61,7 +61,8 @@ export function authorizationUrl(opts: { scopes: string[]; state: string; challe
   });
   if (opts.offline) {
     p.set("access_type", "offline");
-    p.set("prompt", "consent");
+    // select_account shows Google's account picker so a second account can be connected.
+    p.set("prompt", opts.chooseAccount ? "select_account consent" : "consent");
   }
   if (opts.loginHint) p.set("login_hint", opts.loginHint);
   return `https://accounts.google.com/o/oauth2/v2/auth?${p}`;

@@ -36,6 +36,8 @@ export async function GET(req: Request) {
 
     const ctx = await getCtx();
     if (!ctx || ctx.mode !== "live") return fail("Your session ended. Sign in again.", "/welcome");
+    if (state.intent.kind === "enable_write" && state.intent.accountEmail && state.intent.accountEmail !== info.email.toLowerCase())
+      return fail(`You picked ${info.email} in Google, but this was for ${state.intent.accountEmail}. Nothing was changed. Try again and choose ${state.intent.accountEmail}.`);
     const providers = state.intent.kind === "connect" ? state.intent.providers : [state.intent.provider];
     const ids = await saveGoogleConnections({
       workspaceId: ctx.repo.workspaceId,
@@ -53,7 +55,7 @@ export async function GET(req: Request) {
       summary:
         state.intent.kind === "connect"
           ? `Connected ${names} (${info.email}) with read-only access.`
-          : `Granted ${names} permission to ${state.intent.provider === "gmail" ? "send approved replies" : "create approved events"}.`,
+          : `Granted ${names} (${info.email}) permission to ${state.intent.provider === "gmail" ? "send approved replies" : "create approved events"}.`,
       meta: { scopes: tokens.scope.split(" ") },
     });
     if (state.intent.kind === "connect") after(() => runInitialSync(ctx.repo.workspaceId, ids));

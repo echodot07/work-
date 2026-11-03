@@ -331,7 +331,7 @@ export class DbRepository implements Repository {
           .insert(t.records)
           .values(values)
           .onConflictDoUpdate({
-            target: [t.records.workspaceId, t.records.provider, t.records.externalId],
+            target: [t.records.workspaceId, t.records.connectionId, t.records.provider, t.records.externalId],
             set: { ...values, updatedAt: sql`now()`, embedding: sql`CASE WHEN records.content_hash = ${contentHash} THEN records.embedding ELSE NULL END` },
             setWhere: sql`records.content_hash <> ${contentHash} OR records.client_id IS DISTINCT FROM ${r.clientId}`,
           })
@@ -342,10 +342,20 @@ export class DbRepository implements Repository {
     });
   }
 
-  async deleteRecordsByExternalId(provider: Provider, externalIds: string[]) {
+  /** Deletes records that one connection synced (other accounts may hold an item with the same id). */
+  async deleteRecordsByExternalId(connectionId: string, provider: Provider, externalIds: string[]) {
     if (!externalIds.length) return;
     await this.tx((tx) =>
-      tx.delete(t.records).where(and(eq(t.records.workspaceId, this.workspaceId), eq(t.records.provider, provider), inArray(t.records.externalId, externalIds))),
+      tx
+        .delete(t.records)
+        .where(
+          and(
+            eq(t.records.workspaceId, this.workspaceId),
+            eq(t.records.connectionId, connectionId),
+            eq(t.records.provider, provider),
+            inArray(t.records.externalId, externalIds),
+          ),
+        ),
     );
   }
 

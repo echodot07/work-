@@ -4,6 +4,18 @@ import type { Ctx } from "@/lib/services/context";
 import { connectorFor } from "@/lib/connectors/registry";
 import { accessTokenFor, googleConnectionFor } from "@/lib/connectors/google/sync";
 import { GoogleApiError, googleFetch } from "@/lib/connectors/google/oauth";
+import { and, eq } from "drizzle-orm";
+import { withTenant } from "@/lib/db/client";
+import * as t from "@/lib/db/schema";
+
+/** Which connected account a record was synced through, so replies go out from the account that received the email. */
+async function connectionOfRecord(workspaceId: string, recordId: string | null | undefined): Promise<string | null> {
+  if (!recordId) return null;
+  const [row] = await withTenant(workspaceId, (tx) =>
+    tx.select({ connectionId: t.records.connectionId }).from(t.records).where(and(eq(t.records.workspaceId, workspaceId), eq(t.records.id, recordId))),
+  );
+  return row?.connectionId ?? null;
+}
 
 export type ExecOutcome =
   | { kind: "succeeded"; externalId: string; detail: string }
@@ -40,6 +52,15 @@ function classify(e: unknown): ExecOutcome {
   };
 }
 
+/** The account an action would run through (non-secret fields only), or null if none is connected. */
+export async function accountForAction(workspaceId: string, action: StagedAction) {
+  let conn = null;
+  if (action.payload.kind === "send_reply" && action.provider === "gmail")
+    conn = await googleConnectionFor(workspaceId, "gmail", await connectionOfRecord(workspaceId, action.payload.data.inReplyToRecordId));
+  else if (action.payload.kind === "create_event" && action.provider === "google_calendar") conn = await googleConnectionFor(workspaceId, "google_calendar");
+  return conn ? { accountEmail: conn.accountEmail, status: conn.status, sendEnabled: conn.sendEnabled } : null;
+}
+
 export async function executeAction(ctx: Ctx, action: StagedAction): Promise<ExecOutcome> {
   if (ctx.mode === "demo") {
     return { kind: "blocked", detail: "Demo mode: no account is connected, so nothing was sent or changed. Your approval was recorded in the audit history." };
@@ -50,10 +71,11 @@ export async function executeAction(ctx: Ctx, action: StagedAction): Promise<Exe
   }
 
   if (action.payload.kind === "send_reply" && action.provider === "gmail") {
-    const conn = await googleConnectionFor(ctx.repo.workspaceId, "gmail");
-    if (!conn || conn.status === "needs_reauth") return { kind: "blocked", detail: "Gmail isn't connected. Reconnect it in Connected apps." };
-    if (!conn.sendEnabled) return { kind: "blocked", detail: "Sending is turned off for Gmail. Turn it on in Connected apps (Google will ask for send permission)." };
     const p = action.payload.data;
+    const conn = await googleConnectionFor(ctx.repo.workspaceId, "gmail", await connectionOfRecord(ctx.repo.workspaceId, p.inReplyToRecordId));
+    if (!conn || conn.status === "needs_reauth") return { kind: "blocked", detail: `Gmail${conn ? ` (${conn.accountEmail})` : ""} isn't connected. Reconnect it in Connected apps.` };
+    if (!conn.sendEnabled)
+      return { kind: "blocked", detail: `Sending is turned off for ${conn.accountEmail}. Turn it on for that account in Connected apps (Google will ask for send permission).` };
     const original = p.inReplyToRecordId ? (await ctx.repo.listRecords({ ids: [p.inReplyToRecordId] }))[0] : null;
     const threadId = original?.threadKey.startsWith("gmail:") ? original.threadKey.slice(6) : undefined;
     try {
@@ -72,7 +94,8 @@ export async function executeAction(ctx: Ctx, action: StagedAction): Promise<Exe
   if (action.payload.kind === "create_event" && action.provider === "google_calendar") {
     const conn = await googleConnectionFor(ctx.repo.workspaceId, "google_calendar");
     if (!conn || conn.status === "needs_reauth") return { kind: "blocked", detail: "Google Calendar isn't connected. Reconnect it in Connected apps." };
-    if (!conn.sendEnabled) return { kind: "blocked", detail: "Editing is turned off for Google Calendar. Turn it on in Connected apps (Google will ask for calendar edit permission)." };
+    if (!conn.sendEnabled)
+      return { kind: "blocked", detail: `Editing is turned off for ${conn.accountEmail}'s Google Calendar. Turn it on in Connected apps (Google will ask for calendar edit permission).` };
     const p = action.payload.data;
     try {
       const token = await accessTokenFor(ctx.repo.workspaceId, conn);
@@ -90,7 +113,7 @@ export async function executeAction(ctx: Ctx, action: StagedAction): Promise<Exe
           }),
         },
       );
-      return { kind: "succeeded", externalId: created.id, detail: "Added to your Google Calendar." };
+      return { kind: "succeeded", externalId: created.id, detail: `Added to ${conn.accountEmail}'s Google Calendar.` };
     } catch (e) {
       return classify(e);
     }

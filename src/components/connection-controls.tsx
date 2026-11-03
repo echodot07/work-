@@ -7,7 +7,8 @@ import { disableWriteAction, disconnectAction, syncNowAction } from "@/app/conne
 import { Button } from "@/components/ui";
 import { useToast } from "@/components/toast";
 
-export function ConnectionControls({ id, sendEnabled, name }: { id: string; sendEnabled: boolean; name: string }) {
+export function ConnectionControls({ id, sendEnabled, name, account, verb }: { id: string; sendEnabled: boolean; name: string; account: string; verb: "sending" | "editing" }) {
+  const label = `${name} (${account})`;
   const [pending, start] = useTransition();
   const router = useRouter();
   const toast = useToast();
@@ -20,12 +21,12 @@ export function ConnectionControls({ id, sendEnabled, name }: { id: string; send
     });
   return (
     <>
-      <Button size="sm" disabled={pending} onClick={() => run(() => syncNowAction(id), `Syncing ${name}… refresh in a moment.`)}>
+      <Button size="sm" disabled={pending} onClick={() => run(() => syncNowAction(id), `Syncing ${label}… refresh in a moment.`)}>
         <RefreshCw className="size-3.5" /> Sync now
       </Button>
       {sendEnabled && (
-        <Button size="sm" disabled={pending} onClick={() => run(() => disableWriteAction(id), "work will no longer perform actions here.")}>
-          <ShieldOff className="size-3.5" /> Turn off {name === "Gmail" ? "sending" : "editing"}
+        <Button size="sm" disabled={pending} onClick={() => run(() => disableWriteAction(id), `work will no longer perform actions through ${account}.`)}>
+          <ShieldOff className="size-3.5" /> Turn off {verb}
         </Button>
       )}
       <Button
@@ -33,7 +34,7 @@ export function ConnectionControls({ id, sendEnabled, name }: { id: string; send
         variant="danger"
         disabled={pending}
         onClick={() => {
-          if (confirm(`Disconnect ${name}? work deletes everything it synced from it and revokes its access.`)) run(() => disconnectAction(id), `${name} disconnected and its data deleted.`);
+          if (confirm(`Disconnect ${label}? work deletes everything it synced from this account and revokes its access.`)) run(() => disconnectAction(id), `${label} disconnected and its data deleted.`);
         }}
       >
         <Unplug className="size-3.5" /> Disconnect

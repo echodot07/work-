@@ -20,6 +20,8 @@ export async function GET(req: Request) {
   let intent: OAuthIntent;
   let scopes: string[] = [];
   let offline = false;
+  let loginHint: string | undefined;
+  let chooseAccount = false;
   if (kind === "signin") {
     // An access code is only needed for a new account; existing users sign in without one.
     const accessCode = (url.searchParams.get("code") ?? "").trim().slice(0, 64) || undefined;
@@ -35,17 +37,22 @@ export async function GET(req: Request) {
       intent = { kind: "connect", providers };
       scopes = providers.flatMap((p) => connectorFor(p).readScopes);
       offline = true;
+      // Reconnecting a specific account pre-selects it; otherwise let the user pick any account.
+      loginHint = url.searchParams.get("account")?.trim().toLowerCase().slice(0, 254) || undefined;
+      chooseAccount = !loginHint;
     } else if (kind === "enable_write") {
       const provider = url.searchParams.get("provider");
       if (!isGoogle(provider)) return back("Unknown provider.");
-      intent = { kind: "enable_write", provider };
+      const accountEmail = url.searchParams.get("account")?.trim().toLowerCase().slice(0, 254) || undefined;
+      intent = { kind: "enable_write", provider, accountEmail };
       scopes = [...connectorFor(provider).readScopes, ...connectorFor(provider).writeScopes];
       offline = true;
+      loginHint = accountEmail;
     } else return back("Unknown request.");
   }
 
   const { cookie, nonce, challenge } = createOAuthState(intent);
-  const res = NextResponse.redirect(authorizationUrl({ scopes, state: nonce, challenge, offline }));
+  const res = NextResponse.redirect(authorizationUrl({ scopes, state: nonce, challenge, offline, loginHint, chooseAccount }));
   res.cookies.set(OAUTH_STATE_COOKIE, cookie, { ...cookieBase, maxAge: 600 });
   return res;
 }

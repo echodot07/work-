@@ -151,7 +151,11 @@ export async function syncConnection(workspaceId: string, connectionId: string, 
   try {
     const token = await accessTokenFor(workspaceId, conn);
     const clients = await repo.listClients();
-    const self = [...selfEmails, conn.accountEmail];
+    // Every connected account belongs to the user, so mail between them counts as "from me".
+    const accounts = await withTenant(workspaceId, (tx) =>
+      tx.select({ email: t.connections.accountEmail }).from(t.connections).where(eq(t.connections.workspaceId, workspaceId)),
+    );
+    const self = [...new Set([...selfEmails, conn.accountEmail, ...accounts.map((a) => a.email)])];
     let normalized: WorkRecord[] = [];
     let cursor = conn.cursor as Record<string, string | undefined>;
 
@@ -174,7 +178,7 @@ export async function syncConnection(workspaceId: string, connectionId: string, 
         msgs.filter((m): m is GmailMessage => !!m && !(m.labelIds ?? []).includes("DRAFT")).map((m) => normalizeGmail(m, { workspaceId, accountEmail: conn.accountEmail })),
         conn.accountEmail,
       );
-      await repo.deleteRecordsByExternalId("gmail", deleted);
+      await repo.deleteRecordsByExternalId(conn.id, "gmail", deleted);
       cursor = { ...cursor, historyId: historyId ?? cursor.historyId };
     } else if (conn.provider === "google_calendar") {
       const events: CalendarEvent[] = [];
@@ -209,6 +213,7 @@ export async function syncConnection(workspaceId: string, connectionId: string, 
       }
       const [{ tz }] = await withTenant(workspaceId, (tx) => tx.select({ tz: t.workspaces.tz }).from(t.workspaces).where(eq(t.workspaces.id, workspaceId)));
       await repo.deleteRecordsByExternalId(
+        conn.id,
         "google_calendar",
         events.filter((e) => e.status === "cancelled").map((e) => e.id),
       );
@@ -236,9 +241,17 @@ export async function syncConnection(workspaceId: string, connectionId: string, 
   }
 }
 
-export async function googleConnectionFor(workspaceId: string, provider: GoogleProvider): Promise<ConnectionRow | null> {
-  const [row] = await withTenant(workspaceId, (tx) =>
-    tx.select().from(t.connections).where(and(eq(t.connections.workspaceId, workspaceId), eq(t.connections.provider, provider))).limit(1),
+/**
+ * The connection to act through. With several accounts connected, prefer the one the item came from
+ * (`preferId`), then one that already allows sending/editing, then the oldest.
+ */
+export async function googleConnectionFor(workspaceId: string, provider: GoogleProvider, preferId?: string | null): Promise<ConnectionRow | null> {
+  const rows = await withTenant(workspaceId, (tx) =>
+    tx
+      .select()
+      .from(t.connections)
+      .where(and(eq(t.connections.workspaceId, workspaceId), eq(t.connections.provider, provider)))
+      .orderBy(t.connections.createdAt),
   );
-  return row ?? null;
+  return rows.find((r) => r.id === preferId) ?? rows.find((r) => r.sendEnabled && r.status !== "needs_reauth") ?? rows[0] ?? null;
 }

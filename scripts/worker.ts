@@ -7,12 +7,11 @@ import "dotenv/config";
 import { hostname } from "node:os";
 import { claim, complete, fail, scheduleDueSyncs } from "@/lib/jobs/queue";
 import { handleJob } from "@/lib/jobs/handlers";
-import { anthropicEngine } from "@/lib/ai/anthropic";
-import { localEngine } from "@/lib/ai/engine";
+import { getAiEngine } from "@/lib/ai";
 import { closeDb } from "@/lib/db/client";
 
 const workerId = `${hostname()}:${process.pid}`;
-const ai = process.env.ANTHROPIC_API_KEY ? anthropicEngine(process.env.ANTHROPIC_API_KEY, process.env.FOLIO_AI_MODEL ?? "claude-opus-5-5") : localEngine;
+const ai = getAiEngine();
 let stopping = false;
 
 async function tick() {
@@ -34,7 +33,7 @@ async function tick() {
 }
 
 async function main() {
-  console.log(`Folio worker ${workerId} · AI: ${ai.label}`);
+  console.log(`work worker ${workerId} · AI: ${ai.label}`);
   let lastSchedule = 0;
   while (!stopping) {
     if (Date.now() - lastSchedule > 60_000) {

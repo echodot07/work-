@@ -16,7 +16,7 @@ export const env = {
   anthropicModel: process.env.FOLIO_AI_MODEL ?? "claude-opus-5-5",
   /** When set, Gemini is used as the AI assistant (takes precedence over Anthropic). */
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
-  geminiModel: process.env.GEMINI_MODEL ?? "gemini-3.8-flash",
+  geminiModel: process.env.GEMINI_MODEL ?? "gemini-3.6-flash",
   voyageApiKey: process.env.VOYAGE_API_KEY ?? "",
   cronSecret: process.env.CRON_SECRET ?? "",
   /** Comma-separated emails that may sign in without a code and manage access codes. */

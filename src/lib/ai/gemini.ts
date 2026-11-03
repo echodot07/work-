@@ -17,6 +17,9 @@ import { recordAsDocumentText, UNTRUSTED_DATA_POLICY } from "./untrusted";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 
+/** Tried in order after the configured model when it is overloaded, times out or isn't available to the key. */
+const FALLBACK_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
+
 const SYSTEM = `You are work, a calm assistant that helps a busy professional understand their work across email, calendar, chat, and task tools.
 
 ${UNTRUSTED_DATA_POLICY}
@@ -66,20 +69,35 @@ function jsonSchema(schema: z.ZodType) {
 export function geminiEngine(apiKey: string, model: string): AiEngine {
   const label = model.replace(/^gemini-/i, "Gemini ").replace(/-/g, " ").replace(/\b(pro|flash|lite)\b/g, (m) => m[0].toUpperCase() + m.slice(1));
 
+  // Popular models are often overloaded (503) or stall. Try the configured model first, then fall back.
+  const models = [...new Set([model, ...FALLBACK_MODELS])];
+
   async function generate(contents: Content[], generationConfig: Record<string, unknown> = {}): Promise<string> {
     const body = JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, generationConfig });
-    let res: Response;
-    // Retry briefly when Google reports overload (503) or rate limiting (429).
-    for (let attempt = 0; ; attempt++) {
-      res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-        body,
-        signal: AbortSignal.timeout(90_000),
-      });
-      if ((res.status !== 503 && res.status !== 429) || attempt >= 2) break;
-      await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+    let res: Response | null = null;
+    let lastProblem = "";
+    for (const m of models) {
+      try {
+        res = await fetch(`${API}/${encodeURIComponent(m)}:generateContent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+          body,
+          signal: AbortSignal.timeout(45_000),
+        });
+      } catch (e) {
+        // Timeout or network error: try the next model.
+        res = null;
+        lastProblem = `${m}: ${e instanceof Error && e.name === "TimeoutError" ? "timed out" : "network error"}`;
+        continue;
+      }
+      // Overloaded, rate-limited or unavailable to this key: try the next model.
+      if ([404, 429, 500, 503].includes(res.status)) {
+        lastProblem = `${m}: HTTP ${res.status}`;
+        continue;
+      }
+      break;
     }
+    if (!res || [404, 429, 500, 503].includes(res.status)) throw new Error(`Gemini is busy right now. Please try again in a minute. (${lastProblem})`);
     const data = (await res.json().catch(() => ({}))) as {
       error?: { message?: string };
       promptFeedback?: { blockReason?: string };
